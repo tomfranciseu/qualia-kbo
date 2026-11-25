@@ -1,5 +1,4 @@
 import Papa from 'papaparse';
-import { PDFParse } from 'pdf-parse';
 import { computeMarginPercent, extractCashAndInvestments, extractCurrentAssets, extractCurrentLiabilities, extractDepreciation, extractEmployeeCount, extractEquity, extractFinancialDebt, extractFixedAssets, extractNetResult, extractOperatingResult, extractProvisions, extractRetainedEarnings, extractRevenue, extractTotalAssets, extractTradePayables, extractTradeReceivables } from './rubrics';
 import type { NbbAccountingData, NbbAnnualAccountSummary, NbbRubric } from './types';
 
@@ -105,13 +104,35 @@ export function parsePdfAccountingData(text: string): NbbAccountingData {
 async function parsePdfResponse(response: Response): Promise<NbbAccountingData> {
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (String.fromCharCode(...bytes.slice(0, 5)) !== '%PDF-') throw new NbbPublicConsultError('NBB returned an invalid PDF annual account.');
-  const parser = new PDFParse({ data: bytes });
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const loadingTask = getDocument({ data: bytes });
   try {
-    const accountingData = parsePdfAccountingData((await parser.getText()).text);
+    const document = await loadingTask.promise;
+    const text: string[] = [];
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
+      const page = await document.getPage(pageNumber);
+      const { items } = await page.getTextContent();
+      let previousY: number | undefined;
+      let previousEndX: number | undefined;
+      for (const item of items) {
+        if (!('str' in item)) continue;
+        const [, , , , x, y] = item.transform;
+        // PDF text items can change rows without an explicit end-of-line marker.
+        if (previousY !== undefined && Math.abs(previousY - y) > 4.6) text.push('\n');
+        else if (previousEndX !== undefined && x - previousEndX > 7) text.push('\t');
+        text.push(item.str);
+        if (item.hasEOL) text.push('\n');
+        previousY = item.hasEOL ? undefined : y;
+        previousEndX = item.hasEOL ? undefined : x + item.width;
+      }
+      text.push('\n');
+      page.cleanup();
+    }
+    const accountingData = parsePdfAccountingData(text.join(''));
     if (!accountingData.Rubrics?.length) throw new NbbPublicConsultError('NBB annual account is an image-only PDF and requires OCR.');
     return accountingData;
   } finally {
-    await parser.destroy();
+    await loadingTask.destroy();
   }
 }
 

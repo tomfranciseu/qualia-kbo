@@ -1,6 +1,6 @@
 {
   "name": "@qualia/kbo",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": false,
   "type": "module",
   "description": "Belgian KBO registry — standalone DB, ETL, and lookup",
@@ -49,7 +49,7 @@
     "@duckdb/node-api": "^2.0.0-r.1",
     "dotenv": "^18.0.10",
     "papaparse": "^5.7.1",
-    "pdf-parse": "^2.4.5",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1"
   },
   "devDependencies": {

@@ -1,6 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fetchPublicConsultFinancials, parsePdfAccountingData } from '../src/nbb/publicConsult';
 
+function annualAccountPdf(): Uint8Array<ArrayBuffer> {
+  const stream = 'BT /F1 12 Tf 30 700 Td (20/58) Tj 80 0 Td (1.250.000) Tj -80 -20 Td (10/15 450.000) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return String(offset).padStart(10, '0');
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.map((offset) => `${offset} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new TextEncoder().encode(pdf);
+}
+
 describe('fetchPublicConsultFinancials', () => {
   it('uses the PDF endpoint rather than the XBRL CSV endpoint for PDF-only filings', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify({
@@ -13,6 +33,17 @@ describe('fetchPublicConsultFinancials', () => {
     });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(fetchImpl.mock.calls[1][0]).toContain('/deposits/pdf/pdf-filing');
+  });
+
+  it('extracts separate financial rows from a real PDF response', async () => {
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({
+        content: [{ id: 'pdf-filing', reference: '2025-00106190', periodEndDateYear: 2024, importFileType: 'PDF' }],
+      }))
+      .mockResolvedValueOnce(new Response(annualAccountPdf()));
+
+    await expect(fetchPublicConsultFinancials('0403258197', [2024], fetchImpl, { requestDelayMs: 0 }))
+      .resolves.toMatchObject({ years: [{ totalAssets: 1_250_000, equity: 450_000 }] });
   });
 
   it('extracts standard coded current-year rows from NBB PDF text', () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3
+
+- Extract NBB financial rows with the patched PDF.js legacy build, removing the outdated PDF.js and Canvas dependencies of pdf-parse.
+
 ## 0.4.1
 
 - Infer DuckDB parameter types so numeric pagination, booleans, and null values bind correctly.
