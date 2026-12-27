@@ -52,6 +52,14 @@
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1"
   },
+  "overrides": {
+    "@prisma/config": {
+      "effect@3.20.0": "3.22.6"
+    },
+    "prisma": {
+      "mysql2@3.24.4": "3.27.0"
+    }
+  },
   "devDependencies": {
     "@types/papaparse": "^5.5.2",
     "@types/pg": "^8.23.1",
